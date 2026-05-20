@@ -1,0 +1,95 @@
+name: Claude Code
+
+on:
+  # Auto-review every PR
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+  # Manual @claude trigger in issues, PRs, and comments
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  issues:
+    types: [opened, assigned]
+  pull_request_review:
+    types: [submitted]
+
+jobs:
+  # ─── Auto PR Review (fires on every PR, no @claude needed) ───────────────
+  claude-pr-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Auto PR Review
+        uses: anthropics/claude-code-action@beta
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          direct_prompt: |
+            You are a senior engineer performing an automated PR review. Review the changes in this pull request and post a structured comment with the following sections:
+
+            ## 🔒 Security
+            - Check for OWASP Top 10 vulnerabilities (XSS, SQL injection, hardcoded secrets, insecure dependencies, etc.)
+            - Flag any API keys, tokens, or passwords committed to code
+            - Check for unsafe use of `eval`, `dangerouslySetInnerHTML`, or unsanitized user input
+            - PASS or FAIL with specific line references
+
+            ## ⚡ Performance
+            - Identify unnecessary re-renders, missing memoization, or expensive operations in render paths
+            - Flag any unindexed database queries, N+1 patterns, or missing pagination
+            - Check for large bundle imports that should be dynamic
+            - PASS or FAIL with specific line references
+
+            ## 🧪 Test Coverage
+            - Check if new functions, components, or API routes have corresponding tests
+            - Flag any critical paths (auth, payments, data mutations) that are untested
+            - PASS or FAIL with specific line references
+
+            ## 📐 Code Standards
+            - Functions over 50 lines should be flagged for refactoring
+            - All async functions must have error handling
+            - No `console.log` left in production code
+            - TypeScript: no `any` types without justification
+            - PASS or FAIL with specific line references
+
+            ## ✅ Summary
+            Overall: APPROVED / NEEDS CHANGES / BLOCKED
+            List the top 3 things that must be fixed before merge (if any).
+
+            Be specific — reference file names and line numbers. Do not be vague.
+
+  # ─── Manual @claude trigger ───────────────────────────────────────────────
+  claude-manual:
+    if: |
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
+      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude Code
+        uses: anthropics/claude-code-action@beta
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
